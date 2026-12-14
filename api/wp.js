@@ -23,9 +23,11 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
-  const { path = [], ...queryParams } = req.query;
-  const endpointPath = Array.isArray(path) ? path.join('/') : path;
-  const params = new URLSearchParams(queryParams);
+  // URL se /api/wp/ ke baad ka poora path nikalna
+  const urlObj = new URL(req.url, `http://${req.headers.host}`);
+  const endpointPath = urlObj.pathname.replace(/^\/api\/wp\/?/, '');
+  const params = new URLSearchParams(urlObj.searchParams);
+
   const baseTargetUrl = `https://techreact.kesug.com/wp-json/${endpointPath}${params.toString() ? `?${params.toString()}` : ''}`;
 
   const headers = {
@@ -61,10 +63,9 @@ export default async function handler(req, res) {
       }
     }
 
-    // Agar abhi bhi HTML aa raha hai toh debug error bhejein
     if (bodyText.trim().startsWith('<')) {
       return res.status(502).json({
-        error: 'InfinityFree blocked server request with HTML',
+        error: 'InfinityFree blocked request',
         preview: bodyText.substring(0, 300),
       });
     }

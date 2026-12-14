@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/api/wp/:path*", "destination": "/api/wp" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
