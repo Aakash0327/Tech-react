@@ -25,8 +25,8 @@ export default async function handler(req, res) {
 
   const { path = [], ...queryParams } = req.query;
   const endpointPath = Array.isArray(path) ? path.join('/') : path;
-  const queryString = new URLSearchParams(queryParams).toString();
-  const targetUrl = `https://techreact.kesug.com/wp-json/${endpointPath}${queryString ? `?${queryString}` : ''}`;
+  const params = new URLSearchParams(queryParams);
+  const baseTargetUrl = `https://techreact.kesug.com/wp-json/${endpointPath}${params.toString() ? `?${params.toString()}` : ''}`;
 
   const headers = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   };
 
   try {
-    let wpRes = await fetch(targetUrl, {
+    let wpRes = await fetch(baseTargetUrl, {
       method: req.method,
       headers,
       body: req.method !== 'GET' && req.method !== 'HEAD' ? JSON.stringify(req.body) : undefined,
@@ -42,11 +42,13 @@ export default async function handler(req, res) {
 
     let bodyText = await wpRes.text();
 
-    // Agar InfinityFree anti-bot HTML challenge bhejta hai, toh cookie solve karke retry karein
     if (bodyText.includes('aes.js') && bodyText.includes('toNumbers')) {
       const testCookie = solveInfinityFreeChallenge(bodyText);
       if (testCookie) {
-        wpRes = await fetch(targetUrl, {
+        params.set('i', '1');
+        const retryUrl = `https://techreact.kesug.com/wp-json/${endpointPath}?${params.toString()}`;
+
+        wpRes = await fetch(retryUrl, {
           method: req.method,
           headers: {
             ...headers,
@@ -59,7 +61,15 @@ export default async function handler(req, res) {
       }
     }
 
-    res.setHeader('Content-Type', wpRes.headers.get('content-type') || 'application/json');
+    // Agar abhi bhi HTML aa raha hai toh debug error bhejein
+    if (bodyText.trim().startsWith('<')) {
+      return res.status(502).json({
+        error: 'InfinityFree blocked server request with HTML',
+        preview: bodyText.substring(0, 300),
+      });
+    }
+
+    res.setHeader('Content-Type', 'application/json');
     return res.status(wpRes.status).send(bodyText);
   } catch (err) {
     return res.status(500).json({ error: 'Proxy fetch failed', details: err.message });
